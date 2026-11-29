@@ -46,21 +46,28 @@
   /* 뒤집기 연출 (5초): 떠오르며 흔들리다가 천천히 뒤집힘 */
   .card.summoning { animation: summon 5s ease-in-out forwards; cursor: default; }
   @keyframes summon {
-    0%   { transform: translateY(0)     rotateZ(0)     rotateY(0); }
-    10%  { transform: translateY(-6px)  rotateZ(-3deg) rotateY(0); }
-    20%  { transform: translateY(-12px) rotateZ(3deg)  rotateY(0); }
-    30%  { transform: translateY(-18px) rotateZ(-4deg) rotateY(0); }
-    40%  { transform: translateY(-22px) rotateZ(4deg)  rotateY(0); }
-    50%  { transform: translateY(-26px) rotateZ(-3deg) rotateY(10deg); }
-    60%  { transform: translateY(-28px) rotateZ(2deg)  rotateY(40deg); }
-    75%  { transform: translateY(-24px) rotateZ(-1deg) rotateY(110deg); }
-    90%  { transform: translateY(-8px)  rotateZ(0)     rotateY(170deg); }
-    100% { transform: translateY(0)     rotateZ(0)     rotateY(180deg); }
+    0%   { transform: translateY(0)     rotateZ(0)      rotateY(0); }
+    8%   { transform: translateY(-4px)  rotateZ(-2deg)  rotateY(0); }
+    16%  { transform: translateY(-8px)  rotateZ(2.5deg) rotateY(0); }
+    24%  { transform: translateY(-12px) rotateZ(-3deg)  rotateY(0); }
+    32%  { transform: translateY(-15px) rotateZ(3.5deg) rotateY(0); }
+    40%  { transform: translateY(-18px) rotateZ(-4deg)  rotateY(0); }
+    48%  { transform: translateY(-20px) rotateZ(4.5deg) rotateY(0); }
+    56%  { transform: translateY(-22px) rotateZ(-5deg)  rotateY(0); }
+    64%  { transform: translateY(-23px) rotateZ(5deg)   rotateY(0); }
+    70%  { transform: translateY(-24px) rotateZ(-5.5deg) rotateY(0); }
+    76%  { transform: translateY(-24px) rotateZ(5.5deg) rotateY(0); }
+    81%  { transform: translateY(-24px) rotateZ(-6deg)  rotateY(0); }
+    86%  { transform: translateY(-24px) rotateZ(6deg)   rotateY(0); }
+    90%  { transform: translateY(-24px) rotateZ(0)      rotateY(0); animation-timing-function: cubic-bezier(.3,0,.2,1); }
+    96%  { transform: translateY(-6px)  rotateZ(0)      rotateY(190deg); animation-timing-function: ease-out; }
+    100% { transform: translateY(0)     rotateZ(0)      rotateY(180deg); }
   }
   .card.summoning .face { animation: glow 5s ease-in-out forwards; }
   @keyframes glow {
     0%   { box-shadow: 0 18px 40px rgba(40,20,60,.35); }
-    60%  { box-shadow: 0 0 60px 18px rgba(170,110,230,.75); }
+    88%  { box-shadow: 0 0 50px 14px rgba(170,110,230,.7); }
+    93%  { box-shadow: 0 0 80px 28px rgba(200,150,255,.9); }
     100% { box-shadow: 0 18px 40px rgba(40,20,60,.35); }
   }
   /* 보라색 연기 캔버스 (카드보다 넓게) */
@@ -128,6 +135,12 @@
   .btn:active, button:active { transform: scale(.98); }
   .btn-row { display: flex; gap: 10px; }
   .btn-row .btn { flex: 1; }
+  .sound-btn {
+    position: fixed; top: 14px; right: 14px; z-index: 60;
+    width: 42px; height: 42px; border-radius: 50%; border: none; padding: 0;
+    background: rgba(91,42,134,.88); color: var(--cream); font-size: 18px; line-height: 42px;
+    box-shadow: 0 4px 14px rgba(40,20,60,.25); cursor: pointer;
+  }
   .toast {
     position: fixed; left: 50%; bottom: 32px; transform: translate(-50%, 20px);
     background: var(--purple); color: var(--cream); font-size: 14px; line-height: 1.5;
@@ -144,6 +157,9 @@
 </style>
 </head>
 <body>
+
+<audio id="bgm" src="assets/bgm.mp3" loop preload="auto" autoplay playsinline></audio>
+<button class="sound-btn" id="soundBtn" aria-label="배경음악 끄기">🔊</button>
 
 <header>
   <img class="logo" src="assets/logo2_web.png" alt="Physical Bakery">
@@ -205,6 +221,7 @@ const INSTA_URL = "https://www.instagram.com/physical_bakery/";
 const INSTA_ID  = "@physical_bakery";
 const SITE_URL  = "https://fortune.physicalbakery.com/";   // 공유 버튼으로 복사되는 주소
 const FLIP_MS   = 5000;                                    // 카드 뒤집기 연출 시간 (5초)
+const BGM_VOLUME = 0.6;                                    // 배경음악 크기 (0~1)
 
 /* ============================================
    운세 데이터 — 한 줄씩 추가·수정하세요
@@ -408,7 +425,7 @@ const smoke = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function spawn(w, h) {
+  function spawn(w, h, fast) {
     // 카드 둘레(아래쪽·양옆)에서 피어오름
     const side = Math.random();
     const cardL = w * .206, cardR = w * .794, cardB = h * .833, cardT = h * .167;
@@ -416,7 +433,7 @@ const smoke = (() => {
     if (side < .5) { x = cardL + Math.random() * (cardR - cardL); y = cardB - Math.random() * 20; }
     else { x = Math.random() < .5 ? cardL + Math.random() * 20 : cardR - Math.random() * 20; y = cardT + Math.random() * (cardB - cardT); }
     parts.push({
-      x, y, vx: (Math.random() - .5) * .6 + (x < w / 2 ? -.25 : .25), vy: -(.4 + Math.random() * .9),
+      x, y, vx: ((Math.random() - .5) * .6 + (x < w / 2 ? -.25 : .25)) * (fast ? 4 : 1), vy: -(.4 + Math.random() * .9) * (fast ? 2.2 : 1),
       r: 18 + Math.random() * 26, grow: .35 + Math.random() * .45,
       life: 0, max: 90 + Math.random() * 70, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .02,
       img: sprites[(Math.random() * sprites.length) | 0],
@@ -445,6 +462,11 @@ const smoke = (() => {
   }
 
   return {
+    burst(n) {
+      const r = cv.getBoundingClientRect();
+      for (let i = 0; i < n; i++) spawn(r.width, r.height, true);
+      if (!running) { running = true; raf = requestAnimationFrame(tick); }
+    },
     start(ms) {
       resize();
       emitUntil = performance.now() + ms;
@@ -468,7 +490,8 @@ function showResult(animate) {
     card.style.animationDuration = FLIP_MS + "ms";
     card.querySelectorAll(".face").forEach((f) => (f.style.animationDuration = FLIP_MS + "ms"));
     card.classList.add("summoning");
-    smoke.start(FLIP_MS * .85);
+    smoke.start(FLIP_MS * .9);
+    setTimeout(() => smoke.burst(45), FLIP_MS * .9);   // 휙 뒤집히는 순간
     setTimeout(() => {
       card.classList.add("flipped");
       card.classList.remove("summoning");
@@ -681,6 +704,40 @@ $("shareBtn").addEventListener("click", async () => {
   btn.disabled = false;
   btn.innerHTML = '결과 카드 저장<span class="btn-sub">Save</span>';
 });
+
+/* ---------- 배경음악 ----------
+   접속하자마자 재생을 시도하고, 브라우저가 막으면 화면을 처음 터치하는 순간 재생 */
+(function bgmSetup() {
+  const audio = $("bgm"), btn = $("soundBtn");
+  audio.volume = BGM_VOLUME;
+  let muted = false;
+  const EVENTS = ["pointerdown", "touchend", "click", "keydown"];
+
+  const updateBtn = () => {
+    const on = !muted && !audio.paused;
+    btn.textContent = on ? "🔊" : "🔇";
+    btn.setAttribute("aria-label", on ? "배경음악 끄기" : "배경음악 켜기");
+  };
+  const tryPlay = () => audio.play().then(() => { removeUnlock(); updateBtn(); }).catch(() => updateBtn());
+  const unlock = (e) => { if (e.target === btn || muted) return; tryPlay(); };
+  const removeUnlock = () => EVENTS.forEach((ev) => document.removeEventListener(ev, unlock, true));
+
+  EVENTS.forEach((ev) => document.addEventListener(ev, unlock, true));
+  tryPlay();
+
+  btn.addEventListener("click", () => {
+    if (muted || audio.paused) { muted = false; tryPlay(); }
+    else { muted = true; audio.pause(); updateBtn(); }
+  });
+
+  // 다른 앱·탭으로 나가면 멈추고, 돌아오면 다시 재생
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) audio.pause();
+    else if (!muted) audio.play().catch(() => {});
+  });
+  audio.addEventListener("play", updateBtn);
+  audio.addEventListener("pause", updateBtn);
+})();
 </script>
 </body>
 </html>
