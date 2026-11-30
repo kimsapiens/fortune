@@ -154,7 +154,48 @@
   .notice { font-size: 12px; color: var(--muted); text-align: center; margin-top: 18px; line-height: 1.6; }
   footer { margin-top: auto; padding-top: 32px; font-size: 11px; letter-spacing: .2em; color: var(--muted); }
   footer a { color: inherit; text-decoration: none; }
+  .privacy { margin-top: 10px; font-size: 10px; letter-spacing: 0; color: var(--muted); opacity: .8; text-align: center; }
 </style>
+
+<!-- ============================================
+     방문 통계 (Google Analytics 4)
+     - 주소에 ?test=1 을 붙여 한 번 접속하면, 그 기기는 계속 통계에서 제외됩니다
+     - 다시 집계되게 하려면 ?test=0 으로 한 번 접속
+     ============================================ -->
+<script>
+(function () {
+  var GA_ID = "G-1PHGQ7BGBG";
+  var q = new URLSearchParams(location.search), excluded = false;
+  try {
+    if (q.get("test") === "1") localStorage.setItem("pb_test", "1");
+    if (q.get("test") === "0") localStorage.removeItem("pb_test");
+    excluded = localStorage.getItem("pb_test") === "1";
+  } catch (e) { excluded = q.get("test") === "1"; }
+  if (location.protocol === "file:") excluded = true;   // 내 컴퓨터에서 파일로 열 때도 제외
+
+  // 어떤 앱 안에서 열었는지 (카카오톡/인스타 등)
+  var ua = navigator.userAgent;
+  var app = /KAKAOTALK/i.test(ua) ? "kakaotalk" : /Instagram/i.test(ua) ? "instagram" :
+            /NAVER\(inapp|whale/i.test(ua) ? "naver" : /FBAN|FBAV/i.test(ua) ? "facebook" :
+            /Line\//i.test(ua) ? "line" : "browser";
+
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { dataLayer.push(arguments); };
+  // 페이지 안 다른 코드에서 쓰는 이벤트 기록 함수
+  window.track = function (name, params) {
+    if (excluded) return;
+    params = params || {}; params.open_in = app;
+    gtag("event", name, params);
+  };
+  if (excluded) { console.log("[통계] 테스트 접속 — 집계 제외"); return; }
+
+  var s = document.createElement("script");
+  s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_ID;
+  document.head.appendChild(s);
+  gtag("js", new Date());
+  gtag("config", GA_ID, { open_in: app });
+})();
+</script>
 </head>
 <body>
 
@@ -210,7 +251,10 @@
 
 <div class="toast" id="toast"></div>
 
-<footer><a id="instaLink" target="_blank" rel="noopener">@physical_bakery</a></footer>
+<footer>
+  <a id="instaLink" target="_blank" rel="noopener">@physical_bakery</a>
+  <div class="privacy">방문 통계 분석을 위해 쿠키를 사용합니다.</div>
+</footer>
 
 <script>
 /* ============================================
@@ -219,7 +263,7 @@
 const SHOP_URL  = "https://smartstore.naver.com/physical_bakery";
 const INSTA_URL = "https://www.instagram.com/physical_bakery/";
 const INSTA_ID  = "@physical_bakery";
-const SITE_URL  = "https://fortune.physicalbakery.com/";   // 공유 버튼으로 복사되는 주소
+const SITE_URL  = "https://fortune.physicalbakery.com/?utm_source=share&utm_medium=friend";   // 공유 버튼으로 복사되는 주소 (친구 공유 유입 구분용 꼬리표 포함)
 const FLIP_MS   = 5000;                                    // 카드 뒤집기 연출 시간 (5초)
 const BGM_VOLUME = 0.6;                                    // 배경음악 크기 (0~1)
 
@@ -344,6 +388,7 @@ const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
 const todayLabel = `${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}. ${dayNames[now.getDay()]}요일`;
 $("date").textContent = todayLabel;
 $("shopBtn").href = SHOP_URL;
+$("shopBtn").addEventListener("click", () => track("shop_click"));
 $("instaLink").href = INSTA_URL;
 
 
@@ -517,12 +562,13 @@ function resetCard() {
 function draw() {
   if (busy || $("card").classList.contains("flipped")) return;
   fortune = makeFortune();
+  track("draw_card", { fortune_no: lastIndex + 1, exercise: fortune.exercise });
   showResult(true);
 }
 
 $("card").addEventListener("click", draw);
 $("drawBtn").addEventListener("click", draw);
-$("resetBtn").addEventListener("click", resetCard);
+$("resetBtn").addEventListener("click", () => { if (!busy) track("redraw"); resetCard(); });
 
 /* ---------- 결과 카드 이미지 (인스타 스토리 1080×1920) ---------- */
 function loadImage(src) {
@@ -675,6 +721,7 @@ async function copyText(text) {
 }
 
 $("linkBtn").addEventListener("click", async () => {
+  track("share_link");
   if (await copyText(SITE_URL)) {
     toast("링크가 복사됐어요! 🔮<br>친구에게 붙여넣기 해서 보내주세요");
   } else {
@@ -687,6 +734,7 @@ $("shareBtn").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "카드 만드는 중…";
   try {
+    track("save_card");
     const blob = await makeCardImage();
     const file = new File([blob], `운동운세_${todayKey}.png`, { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
