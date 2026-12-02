@@ -397,10 +397,43 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 let lastIndex = -1;
 
+/* ---------- 카드 섞기 방식 ----------
+   100장을 섞어서 위에서부터 한 장씩 뽑습니다.
+   한 사람이 100개를 다 볼 때까지 같은 운세가 다시 나오지 않고,
+   다 보면 새로 섞습니다. (기기에 기록되므로 다시 들어와도 이어서 뽑힘) */
+const BAG_KEY = "pb-fortune-bag";
+let memBag = null;
+
+function shuffledIndexes(n) {
+  const a = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function nextIndex() {
+  const n = FORTUNES.length;
+  let bag = memBag;
+  try { bag = JSON.parse(localStorage.getItem(BAG_KEY)) || memBag; } catch (e) {}
+  const valid = bag && bag.n === n && Array.isArray(bag.order) && bag.order.length === n && bag.pos < n;
+  if (!valid) {
+    const order = shuffledIndexes(n);
+    const prev = bag && typeof bag.last === "number" ? bag.last : lastIndex;
+    if (n > 1 && order[0] === prev) [order[0], order[1]] = [order[1], order[0]];  // 새로 섞을 때 직전 운세가 바로 또 나오지 않게
+    bag = { n, order, pos: 0 };
+  }
+  const i = bag.order[bag.pos];
+  bag.pos += 1;
+  bag.last = i;
+  memBag = bag;
+  try { localStorage.setItem(BAG_KEY, JSON.stringify(bag)); } catch (e) {}
+  return i;
+}
+
 function makeFortune() {
-  let i;
-  // 다시 뽑을 때 직전과 같은 운세가 나오지 않게
-  do { i = Math.floor(Math.random() * FORTUNES.length); } while (i === lastIndex && FORTUNES.length > 1);
+  const i = nextIndex();
   lastIndex = i;
   return {
     exercise: FORTUNES[i].ex,
